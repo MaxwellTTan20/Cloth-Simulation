@@ -1,0 +1,79 @@
+import numpy as np
+from vispy import app, scene
+
+canvas = scene.SceneCanvas(keys='interactive', show=True, bgcolor='black', size=(800, 600))
+view = canvas.central_widget.add_view()
+view.camera = 'turntable'
+view.camera.distance = 12
+
+scatter = scene.visuals.Markers()
+view.add(scatter)
+
+line = scene.visuals.Line(color='white', method='gl')
+view.add(line)
+
+floor_verts = np.array([
+    [-5, -5, 0],
+    [ 5, -5, 0],
+    [ 5,  5, 0],
+    [-5,  5, 0],
+], dtype=np.float32)
+
+floor_faces = np.array([
+    [0, 1, 2],
+    [0, 2, 3],
+])
+
+floor = scene.visuals.Mesh(vertices=floor_verts, faces=floor_faces, color=(0.3, 0.3, 0.3, 0.5))
+view.add(floor)
+
+ROWS, COLS = 5, 5
+
+def make_grid():
+    points = []
+    for r in range(ROWS):
+        for c in range(COLS):
+            points.append({
+                "pos":     np.array([float(c - 2), float(r - 2), 5.0]),
+                "prevPos": np.array([float(c - 2), float(r - 2), 5.0]),
+                "acc":     np.array([0.0, 0.0, -9.8])
+            })
+    return points
+
+points = make_grid()
+
+def get_line_connections():
+    connections = []
+    for r in range(ROWS):
+        for c in range(COLS):
+            i = r * COLS + c
+            if c < COLS - 1:
+                connections.append([i, i + 1])
+            if r < ROWS - 1:
+                connections.append([i, i + COLS])
+    return np.array(connections)
+
+connections = get_line_connections()
+
+
+def update(event):
+    dt = 1/60
+    for point in points:
+        newPos = 2 * point["pos"] - point["prevPos"] + point["acc"] * dt**2
+        if newPos[2] < 0:
+            old_z = point["pos"][2]
+            old_prev_z = point["prevPos"][2]
+            newPos[2] = 0
+            point["prevPos"] = point["pos"].copy()
+            point["prevPos"][2] = 0.8 * (old_z - old_prev_z)
+        else:
+            point["prevPos"] = point["pos"].copy()
+        point["pos"] = newPos
+
+    # update the visual
+    positions = np.array([p["pos"] for p in points])
+    scatter.set_data(positions, face_color='white', size=10)
+    line.set_data(pos=positions, connect=connections)
+
+timer = app.Timer(interval=1/60, connect=update, start=True)
+app.run()
