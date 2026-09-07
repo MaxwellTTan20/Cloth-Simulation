@@ -75,7 +75,7 @@ def formConstraint(point1, point2, L):
     delta = point2["pos"] - point1["pos"]
     distance = np.linalg.norm(delta)
     error = distance - L
-    correction = (delta / distance) * error * 0.5
+    correction = (delta / distance) * error * 0.01
     if not point1["pinned"]: point1["pos"] += correction
     if not point2["pinned"]: point2["pos"] -= correction
 
@@ -99,7 +99,6 @@ def update(event):
     for (i, j, L) in constraints:
         formConstraint(points[i], points[j], L)
         
-    # update the visual
     positions = np.array([p["pos"] for p in points])
     scatter.set_data(positions, face_color='white', size=10)
     line.set_data(pos=positions, connect=connections)

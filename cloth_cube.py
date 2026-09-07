@@ -27,9 +27,6 @@ floor_faces = np.array([
 floor = scene.visuals.Mesh(vertices=floor_verts, faces=floor_faces, color=(0.3, 0.3, 0.3, 0.5))
 view.add(floor)
 
-# sphere = scene.visuals.Sphere(radius=1.5, method='latitude', parent=view.scene, color=(0.5, 0.2, 0.2, 1.0))
-# sphere.transform = scene.transforms.STTransform(translate=(0, 0, 1.5))
-
 cube = scene.visuals.Box(2, 2, 2, parent = view.scene, color = (0.5, 0.2, 0.2, 1.0))
 cube.transform = scene.transforms.STTransform(translate=(0, 0, 1.5))
 
@@ -67,12 +64,29 @@ def make_constraints(points):
     for r in range(ROWS):
         for c in range(COLS):
             i = r * COLS + c
+
             if c < COLS - 1:
                 L = np.linalg.norm(points[i]["pos"] - points[i + 1]["pos"])
                 constraints.append((i, i + 1, L))
             if r < ROWS - 1:
                 L = np.linalg.norm(points[i]["pos"] - points[i + COLS]["pos"])
                 constraints.append((i, i + COLS, L))
+
+            if c < COLS - 2:
+                L = np.linalg.norm(points[i]["pos"] - points[i + 2]["pos"])
+                constraints.append((i, i + 2, L))
+            if r < ROWS - 2:
+                L = np.linalg.norm(points[i]["pos"] - points[i + COLS * 2]["pos"])
+                constraints.append((i, i + COLS * 2, L))
+
+            # shear — diagonals
+            if r < ROWS - 1 and c < COLS - 1:
+                L = np.linalg.norm(points[i]["pos"] - points[i + COLS + 1]["pos"])
+                constraints.append((i, i + COLS + 1, L))
+            if r < ROWS - 1 and c > 0:
+                L = np.linalg.norm(points[i]["pos"] - points[i + COLS - 1]["pos"])
+                constraints.append((i, i + COLS - 1, L))
+
     return constraints
 
 constraints = make_constraints(points)
@@ -80,18 +94,10 @@ constraints = make_constraints(points)
 def formConstraint(point1, point2, L):
     delta = point2["pos"] - point1["pos"]
     distance = np.linalg.norm(delta)
-    if distance == 0:
-        return
     error = distance - L
-    correction = (delta / distance) * error * 0.5
+    correction = (delta / distance) * error * 0.2
     if not point1["pinned"]: point1["pos"] += correction
     if not point2["pinned"]: point2["pos"] -= correction
-
-def sphereColision(point, center, radius):
-    delta = point["pos"] - center
-    distance = np.linalg.norm(delta)
-    if distance < radius:
-        point["pos"] = center + delta/distance * radius
 
 def cubeCollision(point, center, half_size):
     p = point["pos"]
@@ -117,7 +123,9 @@ def update(event):
     for point in points:
         if point["pinned"]:
             continue
-        newPos = 2 * point["pos"] - point["prevPos"] + point["acc"] * dt**2
+        DAMPING = 0.95
+
+        newPos = point["pos"] + (point["pos"] - point["prevPos"]) * DAMPING + point["acc"] * dt**2
         if newPos[2] < 0:
             old_z = point["pos"][2]
             old_prev_z = point["prevPos"][2]
@@ -128,14 +136,13 @@ def update(event):
             point["prevPos"] = point["pos"].copy()
         point["pos"] = newPos
 
-    for n in range(10):
+    for n in range(5):
         for (i, j, L) in constraints:
             formConstraint(points[i], points[j], L)
     
     for point in points:
         cubeCollision(point, np.array([0.0, 0.0, 1.5]), 1.0)
         
-    # update the visual
     positions = np.array([p["pos"] for p in points])
     scatter.set_data(positions, face_color='white', size=10)
     line.set_data(pos=positions, connect=connections)
